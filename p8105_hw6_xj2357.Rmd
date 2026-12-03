@@ -1,0 +1,29 @@
+---
+title: "P8105 Homework 6"
+author: "Xueying Jia"
+output: github_document
+---
+
+```{r setup, message=FALSE}
+library(tidyverse)
+```
+
+# Problem 1: Homicide case resolution
+
+Data source: [The Washington Post homicide data](https://github.com/washingtonpost/data-homicides),
+licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+```{r homicide-import}
+homicide_raw = read_csv(
+  "data/homicide-data.csv",
+  col_select = c(city, state, disposition, victim_age, victim_sex, victim_race),
+  show_col_types = FALSE
+)
+
+nrow(homicide_raw)
+count(homicide_raw, disposition)
+```
+
+# Problem 2: Bootstrap for Central Park weather
+
+# Problem 3: Birthweight models
