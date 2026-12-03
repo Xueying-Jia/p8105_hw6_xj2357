@@ -24,6 +24,104 @@ nrow(homicide_raw)
 count(homicide_raw, disposition)
 ```
 
+## Clean the homicide data
+
+Following the course example, I defined resolution as closure by arrest.
+I excluded the four specified city-state combinations, restricted the
+analysis to Black and White victims, and retained records with known
+victim age and sex.
+
+```{r homicide-clean}
+excluded_cities = c(
+  "Dallas, TX", "Phoenix, AZ", "Kansas City, MO", "Tulsa, AL"
+)
+
+homicide_df = homicide_raw |>
+  mutate(
+    city_state = str_c(city, state, sep = ", "),
+    resolved = as.integer(disposition == "Closed by arrest"),
+    victim_age = as.numeric(na_if(as.character(victim_age), "Unknown"))
+  ) |>
+  filter(
+    !city_state %in% excluded_cities,
+    victim_race %in% c("White", "Black"),
+    victim_sex %in% c("Female", "Male")
+  ) |>
+  drop_na(victim_age, resolved) |>
+  mutate(
+    victim_sex = factor(victim_sex, levels = c("Female", "Male")),
+    victim_race = factor(victim_race, levels = c("White", "Black"))
+  )
+
+nrow(homicide_df)
+n_distinct(homicide_df$city_state)
+```
+
+## Baltimore logistic regression
+
+```{r baltimore-model}
+baltimore_df = homicide_df |>
+  filter(city_state == "Baltimore, MD")
+
+homicide_formula = resolved ~ victim_age + victim_sex + victim_race
+
+baltimore_fit = glm(
+  homicide_formula, data = baltimore_df, family = binomial()
+)
+
+baltimore_or = baltimore_fit |>
+  broom::tidy(conf.int = TRUE, exponentiate = TRUE) |>
+  filter(term == "victim_sexMale") |>
+  select(odds_ratio = estimate, conf.low, conf.high)
+
+knitr::kable(baltimore_or, digits = 3)
+```
+
+In Baltimore, holding victim age and race fixed, 
+the estimated odds of closure by arrest for cases with male victims were 0.426 times 
+those for cases with female victims (95% CI: 0.324 to 0.558).
+
+## Compare estimates across cities
+
+```{r city-models}
+city_or = homicide_df |>
+  nest(data = -city_state) |>
+  mutate(
+    fit = map(data, \(df) glm(homicide_formula, data = df, family = binomial())),
+    results = map(fit, \(model) broom::tidy(
+      model, conf.int = TRUE, exponentiate = TRUE
+    ))
+  ) |>
+  select(city_state, results) |>
+  unnest(results) |>
+  filter(term == "victim_sexMale") |>
+  select(city_state, odds_ratio = estimate, conf.low, conf.high)
+```
+
+```{r city-or-plot, fig.width=8, fig.height=12}
+city_or |>
+  ggplot(aes(x = odds_ratio, y = fct_reorder(city_state, odds_ratio))) +
+  geom_vline(xintercept = 1, linetype = "dashed", color = "grey50") +
+  geom_errorbar(
+    aes(xmin = conf.low, xmax = conf.high),
+    orientation = "y", width = 0.2, color = "#287D8E"
+  ) +
+  geom_point(size = 1.6, color = "#287D8E") +
+  scale_x_log10() +
+  labs(
+    title = "Adjusted odds of closure by arrest, by city",
+    x = "Adjusted odds ratio (male vs. female victims, log scale)",
+    y = NULL,
+    caption = "Adjusted for victim age and race. Bars show 95% confidence intervals."
+  ) +
+  theme_minimal(base_size = 11)
+```
+
+The estimated odds ratio was below 1 in 41 of 47 cities. In 22 cities,
+the entire 95% confidence interval was below 1. The other 25 intervals
+included 1. Albuquerque had the highest point estimate, but its
+confidence interval was wide and included 1.
+
 # Problem 2: Bootstrap for Central Park weather
 
 # Problem 3: Birthweight models
